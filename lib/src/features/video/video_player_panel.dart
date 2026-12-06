@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../l10n/app_localizations.dart';
+import '../../core/keep_screen_on.dart';
 import '../../core/platform_service.dart';
 import '../../core/route_observer.dart';
 import '../../core/settings.dart';
@@ -143,6 +144,10 @@ class _VideoPlayerPanelState extends ConsumerState<VideoPlayerPanel> with RouteA
     super.didUpdateWidget(oldWidget);
     if (oldWidget.video.id != widget.video.id ||
         !_sameSources(oldWidget.video.sources, widget.video.sources)) {
+      final current = _controllerNotifier.value;
+      final resumable = oldWidget.video.id == widget.video.id && current?.value.isInitialized == true;
+      final position = resumable ? current!.value.position : null;
+      final wasPlaying = resumable && current!.value.isPlaying;
       _loadedQuality = null;
       if (oldWidget.video.id != widget.video.id) {
         _restored = false;
@@ -151,11 +156,11 @@ class _VideoPlayerPanelState extends ConsumerState<VideoPlayerPanel> with RouteA
         _lastWatchedAt = null;
         _watchSessionKey = null;
       }
-      _syncSource();
+      _syncSource(startAt: position, resumePlaying: wasPlaying);
     }
   }
 
-  void _syncSource() {
+  void _syncSource({Duration? startAt, bool resumePlaying = false}) {
     if (_fullscreenOpen) return;
     if (widget.video.sources.isEmpty) {
       unawaited(_clearSource());
@@ -164,7 +169,7 @@ class _VideoPlayerPanelState extends ConsumerState<VideoPlayerPanel> with RouteA
     final preferred = ref.read(settingsProvider).valueOrNull?.preferredQuality ?? 720;
     final quality = _qualityValue(_selectedQuality) ?? preferred;
     final source = widget.video.sources.reduce((best, item) => (_quality(item) - quality).abs() < (_quality(best) - quality).abs() ? item : best);
-    if (source.quality != _loadedQuality) _load(source);
+    if (source.quality != _loadedQuality) _load(source, startAt: startAt, resumePlaying: resumePlaying);
   }
 
   int? _qualityValue(String? label) {
@@ -354,6 +359,11 @@ class _VideoPlayerPanelState extends ConsumerState<VideoPlayerPanel> with RouteA
     if (_wasPlaying != value.isPlaying) {
       _wasPlaying = value.isPlaying;
       if (value.isPlaying) unawaited(VideoPlayerShutdown.pauseAllExcept(controller));
+      if (value.isPlaying) {
+        KeepScreenOn.acquire(this);
+      } else {
+        KeepScreenOn.release(this);
+      }
       widget.onPlayingChanged?.call(value.isPlaying);
     }
     if (value.duration > Duration.zero && value.position >= value.duration) {
@@ -474,6 +484,7 @@ class _VideoPlayerPanelState extends ConsumerState<VideoPlayerPanel> with RouteA
     } catch (_) {}
     _recordWatch();
     _wasPlaying = false;
+    KeepScreenOn.release(this);
     widget.onPlayingChanged?.call(false);
     final controller = _controllerNotifier.value;
     _controllerNotifier.value = null;

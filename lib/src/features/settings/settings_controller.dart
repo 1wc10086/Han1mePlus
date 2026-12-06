@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/media_player_initializer.dart';
 import '../../core/playback_speed_policy.dart';
 import '../../core/settings.dart';
+import '../../core/video_language.dart';
 import '../../data/local/json_store.dart';
 import '../../data/remote/ech/ech_static_client.dart';
 import '../../data/remote/han1me_http_client.dart';
@@ -22,6 +23,9 @@ class SettingsController extends AsyncNotifier<AppSettings> {
     final settings = await _loadSettings();
     try {
       await _syncNetworkSettings(settings).timeout(const Duration(seconds: 8));
+    } catch (_) {}
+    try {
+      await _syncVideoLanguage(settings);
     } catch (_) {}
     return settings;
   }
@@ -42,6 +46,11 @@ class SettingsController extends AsyncNotifier<AppSettings> {
     final next = PlaybackSpeedPolicy.isHarmonyOs && requested.playerEngine != PlayerEngine.libMpv
         ? requested.copyWith(playerEngine: PlayerEngine.libMpv)
         : requested;
+    if (current.language != next.language) {
+      try {
+        await _syncVideoLanguage(next);
+      } catch (_) {}
+    }
     state = AsyncData(next);
     await ref.read(settingsStoreProvider).save(next);
     MediaPlayerInitializer.update(next);
@@ -58,6 +67,7 @@ class SettingsController extends AsyncNotifier<AppSettings> {
     MediaPlayerInitializer.update(next);
     MediaPlayerInitializer.apply(next);
     await _syncNetworkSettings(next);
+    await _syncVideoLanguage(next);
   }
 
   bool _networkSettingsChanged(AppSettings current, AppSettings next) =>
@@ -75,6 +85,8 @@ class SettingsController extends AsyncNotifier<AppSettings> {
     EchStaticClient.enabled = settings.useEch;
     await Han1meHttpClient().setNetworkSettings(useBuiltInHosts: settings.useBuiltInHosts, useDoh: settings.useDoh, dohPreset: settings.dohPreset, dohCustomUrl: settings.dohCustomUrl, dohBootstrapIps: settings.dohBootstrapIps, dohTimeoutSeconds: settings.dohTimeoutSeconds, mediaCdnRegion: settings.mediaCdnRegion, mediaCdnCustomIp: settings.mediaCdnCustomIp);
   }
+
+  Future<void> _syncVideoLanguage(AppSettings settings) => Han1meHttpClient().setVideoLanguage(videoLanguageCookieValue(settings.language), settings.resolvedBaseUrl);
 
   Future<void> setPreferredQuality(String quality) async {
     await saveChanges((current) => current.copyWith(preferredQuality: _qualityInt(quality)));

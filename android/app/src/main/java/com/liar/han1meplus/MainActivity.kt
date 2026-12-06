@@ -10,6 +10,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.provider.Settings
 import android.view.KeyEvent
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.WebView
 import io.flutter.embedding.android.FlutterActivity
@@ -200,6 +201,11 @@ class MainActivity : FlutterActivity() {
                 "setHideFromRecents" -> {
                     val value = call.argument<Boolean>("value") ?: false
                     getSystemService(android.app.ActivityManager::class.java).appTasks.firstOrNull()?.setExcludeFromRecents(value)
+                    result.success(null)
+                }
+                "setKeepScreenOn" -> {
+                    if (call.argument<Boolean>("value") == true) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     result.success(null)
                 }
                 "setEmergencyExit" -> {

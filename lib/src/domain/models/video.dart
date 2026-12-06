@@ -96,6 +96,17 @@ class VideoSource {
   final String? type;
 }
 
+class VideoVersion {
+  const VideoVersion({required this.key, required this.title, this.durationText, required this.sources});
+
+  final String key;
+  final String title;
+  final String? durationText;
+  final List<VideoSource> sources;
+
+  String get label => durationText == null || durationText!.isEmpty ? title : '$title ($durationText)';
+}
+
 Duration? parseVideoDuration(String? value) {
   final parts = value?.trim().split(':') ?? const <String>[];
   if (parts.length < 2 || parts.length > 3) return null;
@@ -138,6 +149,7 @@ class VideoDetail {
     this.currentUserId,
     this.subscriptionUserId,
     this.commentCount,
+    this.versions = const [],
   });
 
   final String id;
@@ -162,8 +174,37 @@ class VideoDetail {
   final int? commentCount;
   final List<VideoTag> tags;
   final List<VideoSource> sources;
+  final List<VideoVersion> versions;
   final List<VideoCard> playlist;
   final List<VideoCard> related;
+
+  VideoDetail withSources(List<VideoSource> value) => VideoDetail(
+        id: id,
+        title: title,
+        sources: value,
+        tags: tags,
+        playlist: playlist,
+        related: related,
+        coverUrl: coverUrl,
+        duration: duration,
+        artist: artist,
+        artistId: artistId,
+        artistAvatarUrl: artistAvatarUrl,
+        uploader: uploader,
+        uploaderAvatarUrl: uploaderAvatarUrl,
+        genre: genre,
+        views: views,
+        rating: rating,
+        uploadDate: uploadDate,
+        captionTitle: captionTitle,
+        description: description,
+        downloadUrl: downloadUrl,
+        csrfToken: csrfToken,
+        currentUserId: currentUserId,
+        subscriptionUserId: subscriptionUserId,
+        commentCount: commentCount,
+        versions: versions,
+      );
 }
 
 class Comment {

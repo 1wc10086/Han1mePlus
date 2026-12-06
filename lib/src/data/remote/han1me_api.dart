@@ -200,11 +200,13 @@ class Han1meApi {
   }
 
   Future<VideoDetail> video(String baseUrl, String id) async {
+    await _http.ensureVideoLanguage(baseUrl);
     final fetched = await _documentWithBody(siteEndpointUrl(baseUrl, 'watch?v=$id'), referer: siteHomeUrl(baseUrl));
     final document = fetched.document;
     final body = fetched.body;
     final player = document.querySelector('video#player');
-    final sources = _extractSources(document, baseUrl, body);
+    final versions = _extractVersions(baseUrl, body);
+    final sources = versions.isNotEmpty ? versions.first.sources : _extractSources(document, baseUrl, body);
     final title = (document.querySelector('meta[property="og:title"]')?.attributes['content'] ?? document.querySelector('title')?.text ?? '').trim();
     final finalTitle = title.contains('- Hanime1.me') || title.contains('- H\u52d5\u6f2b/\u88cf\u756a') || title.contains('- Javchu.com') ? title.split(' - ').first.trim() : title;
     final cover = _absolute(baseUrl, player?.attributes['poster'] ?? document.querySelector('meta[property="og:image"]')?.attributes['content']);
@@ -283,6 +285,7 @@ class Han1meApi {
       commentCount: commentCount,
       tags: tags,
       sources: sources,
+      versions: versions,
         playlist: playlist,
         related: document
             .querySelectorAll('#related-tabcontent .horizontal-card, #related-tabcontent .related-video-margin-bottom')
@@ -557,6 +560,55 @@ class Han1meApi {
     final preloadUrl = preloadHref == null ? '' : _absolute(baseUrl, preloadHref);
     if (preloadUrl.isNotEmpty) return [VideoSource(quality: 'Default', url: preloadUrl)];
     return _scanBodyForSources(baseUrl, body);
+  }
+
+  List<VideoVersion> _extractVersions(String baseUrl, String body) {
+    final payload = RegExp(r'var\s+playbackVersions\s*=\s*(\[.*?\])\s*;', dotAll: true).firstMatch(body)?.group(1);
+    if (payload == null) return const [];
+    final decoded = _decodeVersions(payload);
+    if (decoded.length < 2) return const [];
+    final versions = <VideoVersion>[];
+    for (final item in decoded) {
+      final key = item['key'] as String? ?? '';
+      final sources = _versionSources(item, baseUrl);
+      if (key.isEmpty || sources.isEmpty) continue;
+      versions.add(VideoVersion(
+        key: key,
+        title: (item['title'] as String? ?? key).trim(),
+        durationText: item['duration_text'] as String?,
+        sources: sources,
+      ));
+    }
+    return versions.length > 1 ? versions : const [];
+  }
+
+  List<Map<String, dynamic>> _decodeVersions(String payload) {
+    try {
+      final decoded = jsonDecode(payload);
+      if (decoded is! List) return const [];
+      return decoded.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList(growable: false);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  List<VideoSource> _versionSources(Map<String, dynamic> item, String baseUrl) {
+    final qualities = item['qualities'];
+    final ordered = <VideoSource>[];
+    if (qualities is Map && qualities.isNotEmpty) {
+      final entries = qualities.entries.map((entry) => (label: entry.key.toString(), url: entry.value?.toString() ?? '')).toList()
+        ..sort((left, right) => (int.tryParse(right.label) ?? 0).compareTo(int.tryParse(left.label) ?? 0));
+      for (final entry in entries) {
+        final url = _absolute(baseUrl, entry.url);
+        if (url.isEmpty) continue;
+        ordered.add(VideoSource(quality: entry.label, url: url, type: 'video/mp4'));
+      }
+    }
+    if (ordered.isEmpty) {
+      final url = _absolute(baseUrl, item['sd'] as String?);
+      if (url.isNotEmpty) ordered.add(VideoSource(quality: '720', url: url, type: 'video/mp4'));
+    }
+    return ordered;
   }
 
   List<VideoSource> _scanBodyForSources(String baseUrl, String body) {

@@ -14,6 +14,7 @@ class PlatformService {
   static Future<double> volume() async => isDesktop ? 1 : await _channel.invokeMethod<double>('volume') ?? 1;
   static Future<void> setVolume(double value) => isDesktop ? Future.value() : _channel.invokeMethod<void>('setVolume', {'value': value});
   static Future<void> setHideFromRecents(bool value) => isDesktop ? Future.value() : _channel.invokeMethod<void>('setHideFromRecents', {'value': value});
+  static Future<void> setKeepScreenOn(bool value) => isDesktop ? Future.value() : _channel.invokeMethod<void>('setKeepScreenOn', {'value': value});
   static Future<void> setEmergencyExit(bool value) => isDesktop ? Future.value() : _channel.invokeMethod<void>('setEmergencyExit', {'value': value});
   static Future<void> minimizeApp() => isDesktop ? Future.value() : _channel.invokeMethod<void>('minimizeApp');
   static Future<bool> enterPictureInPicture() async => !Platform.isAndroid ? false : await _channel.invokeMethod<bool>('enterPictureInPicture') ?? false;

@@ -16,6 +16,7 @@ import 'video_comments.dart';
 import 'video_controller.dart';
 import 'video_detail_content.dart';
 import 'video_player_panel.dart';
+import 'video_version_toggle.dart';
 
 VideoCard? nextEpisode(VideoDetail video) {
   final episodes = video.playlist;
@@ -90,6 +91,7 @@ class _VideoPageState extends ConsumerState<VideoPage> {
         commentCount: online.commentCount,
         tags: online.tags,
         sources: local.sources,
+        versions: const [],
         playlist: online.playlist,
         related: online.related,
       );
@@ -232,7 +234,7 @@ class _CompactVideoLayout extends StatelessWidget {
       );
 }
 
-class _TabletVideoLayout extends StatelessWidget {
+class _TabletVideoLayout extends ConsumerWidget {
   const _TabletVideoLayout({required this.video, required this.scrollBehavior, required this.homeTarget, required this.onEpisodeSelected});
 
   final VideoDetail video;
@@ -241,13 +243,16 @@ class _TabletVideoLayout extends StatelessWidget {
   final ValueChanged<VideoCard> onEpisodeSelected;
 
   @override
-  Widget build(BuildContext context) => Row(
-        children: [
-          Expanded(flex: 7, child: ColoredBox(color: Colors.black, child: Center(child: VideoPlayerPanel(video: video, onBack: () => Navigator.maybePop(context), onHome: () => context.go(homeTarget), onNext: () => _playNext(onEpisodeSelected, video), onEpisodeSelected: onEpisodeSelected)))),
-          const VerticalDivider(width: 1),
-          Expanded(flex: 3, child: ExcludeFocus(excluding: isDesktopPlatformService, child: _VideoTabsView(video: video, scrollBehavior: scrollBehavior, showPlayer: false, homeTarget: homeTarget, onEpisodeSelected: onEpisodeSelected))),
-        ],
-      );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final effectiveVideo = resolveVersionVideo(ref, video);
+    return Row(
+      children: [
+        Expanded(flex: 7, child: ColoredBox(color: Colors.black, child: Center(child: VideoPlayerPanel(video: effectiveVideo, onBack: () => Navigator.maybePop(context), onHome: () => context.go(homeTarget), onNext: () => _playNext(onEpisodeSelected, video), onEpisodeSelected: onEpisodeSelected)))),
+        const VerticalDivider(width: 1),
+        Expanded(flex: 3, child: ExcludeFocus(excluding: isDesktopPlatformService, child: _VideoTabsView(video: video, scrollBehavior: scrollBehavior, showPlayer: false, homeTarget: homeTarget, onEpisodeSelected: onEpisodeSelected))),
+      ],
+    );
+  }
 }
 
 class _FloatingControls extends ConsumerWidget {
@@ -263,6 +268,7 @@ class _FloatingControls extends ConsumerWidget {
     final settings = ref.watch(settingsProvider).valueOrNull;
     final followScroll = landscape ? landscapeFloatingBarVisible(ref, landscape: true) : (settings?.hideActionsOnScroll ?? true);
     if (landscape && !followScroll) return const SizedBox.shrink();
+    final effectiveVideo = resolveVersionVideo(ref, video);
     final showComment = (settings?.commentsEnabled ?? false) && ref.watch(videoTabProvider(video.id)) == 1 && ref.watch(accountProvider).valueOrNull != null;
     final actionColumn = Column(
       mainAxisSize: MainAxisSize.min,
@@ -271,7 +277,7 @@ class _FloatingControls extends ConsumerWidget {
           FloatingActionButton(onPressed: () => writeSelectedVideoComment(context, ref, video.id), child: const Icon(Icons.add_comment_outlined)),
           const SizedBox(height: 8),
         ],
-        VideoActionBar(video: video, vertical: vertical),
+        VideoActionBar(video: effectiveVideo, vertical: vertical),
       ],
     );
     final aligned = vertical ? Align(alignment: Alignment.bottomRight, child: actionColumn) : Center(child: actionColumn);
@@ -432,6 +438,7 @@ class _VideoTabsViewState extends ConsumerState<_VideoTabsView> with TickerProvi
     }
     final l10n = AppLocalizations.of(context)!;
     final commentsEnabled = _commentsEnabled;
+    final effectiveVideo = resolveVersionVideo(ref, widget.video);
     return Column(
       children: [
         if (widget.showPlayer)
@@ -443,7 +450,7 @@ class _VideoTabsViewState extends ConsumerState<_VideoTabsView> with TickerProvi
                   key: _playerKey,
                   child: VideoPlayerPanel(
                     key: ValueKey(widget.video.id),
-                    video: widget.video,
+                    video: effectiveVideo,
                     onBack: () => Navigator.maybePop(context),
                     onHome: () => context.go(widget.homeTarget),
                     onNext: () => _playNext(widget.onEpisodeSelected, widget.video),
@@ -495,6 +502,11 @@ class _VideoTabsViewState extends ConsumerState<_VideoTabsView> with TickerProvi
             ),
           ),
         ),
+        if (widget.video.versions.length > 1)
+          ExcludeFocus(
+            excluding: isDesktopPlatformService,
+            child: VideoVersionToggle(video: widget.video),
+          ),
         Expanded(
           child: ExcludeFocus(
             excluding: isDesktopPlatformService,

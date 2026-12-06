@@ -36,6 +36,13 @@ final class PlatformMethodChannelHandler: NSObject {
             PrivacyOverlayManager.shared.setEnabled(value)
             result(nil)
 
+        case "setKeepScreenOn":
+            let value = (call.arguments as? [String: Any])?["value"] as? Bool ?? false
+            DispatchQueue.main.async {
+                UIApplication.shared.isIdleTimerDisabled = value
+                result(nil)
+            }
+
         case "setEmergencyExit":
             let value = (call.arguments as? [String: Any])?["value"] as? Bool ?? false
             VolumeEmergencyHandler.shared.setEmergencyExitEnabled(value)

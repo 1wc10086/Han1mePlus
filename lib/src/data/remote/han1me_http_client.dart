@@ -8,6 +8,7 @@ import '../../core/desktop_platform.dart';
 import '../../core/logging/app_log.dart';
 import '../../core/network/user_agent.dart';
 import '../../core/site_hosts.dart';
+import '../../core/video_language.dart';
 import 'ech/ech_static_client.dart';
 import 'webview_cookie_bridge.dart';
 import 'windows_http_overrides.dart';
@@ -33,6 +34,28 @@ class Han1meHttpClient {
 
   static String get userAgent => siteUserAgent;
 
+  static String? _videoLanguageValue;
+  static String? _videoLanguageHost;
+
+  Future<void> setVideoLanguage(String value, String url) async {
+    if (value.isEmpty) return;
+    final host = Uri.tryParse(url)?.host ?? '';
+    if (value == _videoLanguageValue && host == _videoLanguageHost) return;
+    _videoLanguageValue = value;
+    _videoLanguageHost = host;
+    await saveCookies('$videoLanguageCookieName=$value', url: url, broadcast: true);
+  }
+
+  Future<void> _reapplyVideoLanguage(String url) async {
+    final value = _videoLanguageValue;
+    if (value == null || value.isEmpty) return;
+    await saveCookies('$videoLanguageCookieName=$value', url: url, broadcast: true);
+  }
+
+  /// Re-asserts the video language cookie before site reads, in case the
+  /// web view or site overwrote it.
+  Future<void> ensureVideoLanguage(String url) => _reapplyVideoLanguage(url);
+
   Future<void> saveCookies(String cookies, {String? url, bool broadcast = true}) async {
     final host = Uri.tryParse(url ?? '')?.host;
     if (host != null && hanimeSiteHosts.contains(host)) {
@@ -49,6 +72,11 @@ class Han1meHttpClient {
   }
 
   Future<void> clearCookies({String? url}) async {
+    await _clearCookies(url);
+    if (url != null) await _reapplyVideoLanguage(url);
+  }
+
+  Future<void> _clearCookies(String? url) async {
     if (!_isDesktop) {
       await _channel.invokeMethod<void>('clearCookies', {if (url != null) 'url': url});
       return;

@@ -10,6 +10,7 @@ import '../account/account_controller.dart';
 import '../shared/comments_page.dart' show CommentSort;
 
 final videoTabProvider = StateProvider.autoDispose.family<int, String>((ref, id) => 0);
+final videoVersionProvider = StateProvider.autoDispose.family<String, String>((ref, id) => '');
 final videoCommentSortProvider = StateProvider.autoDispose.family<CommentSort, String>((ref, id) => CommentSort.latest);
 final selectedCommentVideoIdProvider = StateProvider.autoDispose.family<String, String>((ref, id) => id);
 final favoriteOverrideProvider = StateProvider.autoDispose.family<bool?, String>((ref, id) => null);
@@ -18,6 +19,7 @@ final videoTranslationProvider = AsyncNotifierProvider.autoDispose.family<VideoT
 
 final videoDetailProvider = FutureProvider.autoDispose.family<VideoDetail, String>((ref, id) async {
   ref.watch(accountProvider);
+  ref.watch(settingsProvider.select((value) => value.valueOrNull?.language));
   final cachedBaseUrl = ref.watch(settingsProvider.select((value) => value.valueOrNull?.resolvedBaseUrl));
   final baseUrl = cachedBaseUrl ?? (await ref.read(settingsProvider.future)).resolvedBaseUrl;
   return ref.watch(han1meRepositoryProvider).video(baseUrl, id);
