@@ -66,11 +66,17 @@ class AccountStore {
   }
 
   Future<String?> readCloudflareCookie(String baseUrl) async {
-    final value = await _preferences.getString('$_cloudflareKey:${_host(baseUrl)}');
-    if (value != null || _host(baseUrl) != 'hanimeone.me') return value;
+    final host = _cloudflareHost(baseUrl);
+    final value = await _preferences.getString('$_cloudflareKey:$host') ?? await _preferences.getString('$_cloudflareKey:${_host(baseUrl)}');
+    if (value != null || host != 'hanimeone.me') return value;
     return _preferences.getString('cloudflare_cookie_v1');
   }
-  Future<void> writeCloudflareCookie(String baseUrl, String value) => _preferences.setString('$_cloudflareKey:${_host(baseUrl)}', value);
+  Future<void> writeCloudflareCookie(String baseUrl, String value) => _preferences.setString('$_cloudflareKey:${_cloudflareHost(baseUrl)}', value);
 
   String _host(String baseUrl) => Uri.parse(baseUrl).host;
+
+  String _cloudflareHost(String baseUrl) {
+    final host = _host(baseUrl).toLowerCase();
+    return host.startsWith('www.') ? host.substring(4) : host;
+  }
 }

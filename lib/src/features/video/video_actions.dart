@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,6 +27,7 @@ class VideoActionBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (Platform.isWindows) return const SizedBox.shrink();
     final library = ref.watch(libraryProvider).value ?? const LibraryState();
     final account = ref.watch(accountProvider).valueOrNull;
     final remote = account == null ? null : ref.watch(remoteLibraryProvider).valueOrNull;

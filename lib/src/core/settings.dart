@@ -119,6 +119,8 @@ class AppSettings {
     this.autoPictureInPicture = false,
     this.landscapeFloatingBar = false,
     this.hideActionsOnScroll = true,
+    this.fixedVideoPlayer = false,
+    this.lastHandledClipboard = '',
     this.videoAspectRatio = VideoAspectRatio.auto,
     this.skipSeconds = 80,
     this.webDavEnabled = false,
@@ -201,6 +203,8 @@ class AppSettings {
   final bool autoPictureInPicture;
   final bool landscapeFloatingBar;
   final bool hideActionsOnScroll;
+  final bool fixedVideoPlayer;
+  final String lastHandledClipboard;
   final VideoAspectRatio videoAspectRatio;
   final int skipSeconds;
   final bool webDavEnabled;
@@ -317,6 +321,8 @@ class AppSettings {
         'autoPictureInPicture': autoPictureInPicture,
         'landscapeFloatingBar': landscapeFloatingBar,
         'hideActionsOnScroll': hideActionsOnScroll,
+        'fixedVideoPlayer': fixedVideoPlayer,
+        'lastHandledClipboard': lastHandledClipboard,
         'videoAspectRatio': videoAspectRatio.name,
         'skipSeconds': skipSeconds,
         'webDavEnabled': webDavEnabled,
@@ -400,6 +406,8 @@ class AppSettings {
         autoPictureInPicture: json['autoPictureInPicture'] as bool? ?? false,
         landscapeFloatingBar: json['landscapeFloatingBar'] as bool? ?? false,
         hideActionsOnScroll: json['hideActionsOnScroll'] as bool? ?? true,
+        fixedVideoPlayer: json['fixedVideoPlayer'] as bool? ?? false,
+        lastHandledClipboard: json['lastHandledClipboard'] as String? ?? '',
         videoAspectRatio: _enumByName(VideoAspectRatio.values, json['videoAspectRatio'] as String?) ?? VideoAspectRatio.auto,
         skipSeconds: (json['skipSeconds'] as int? ?? 80).clamp(1, 3600) as int,
         webDavEnabled: json['webDavEnabled'] as bool? ?? false,
@@ -528,6 +536,8 @@ class AppSettings {
     bool? autoPictureInPicture,
     bool? landscapeFloatingBar,
     bool? hideActionsOnScroll,
+    bool? fixedVideoPlayer,
+    String? lastHandledClipboard,
     VideoAspectRatio? videoAspectRatio,
     int? skipSeconds,
     bool? webDavEnabled,
@@ -610,6 +620,8 @@ class AppSettings {
         autoPictureInPicture: autoPictureInPicture ?? this.autoPictureInPicture,
         landscapeFloatingBar: landscapeFloatingBar ?? this.landscapeFloatingBar,
         hideActionsOnScroll: hideActionsOnScroll ?? this.hideActionsOnScroll,
+        fixedVideoPlayer: fixedVideoPlayer ?? this.fixedVideoPlayer,
+        lastHandledClipboard: lastHandledClipboard ?? this.lastHandledClipboard,
         videoAspectRatio: videoAspectRatio ?? this.videoAspectRatio,
         skipSeconds: skipSeconds ?? this.skipSeconds,
         webDavEnabled: webDavEnabled ?? this.webDavEnabled,

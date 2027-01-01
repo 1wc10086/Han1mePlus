@@ -3,10 +3,13 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:m3e_core/m3e_core.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../core/clipboard_video_link.dart';
 import '../core/platform_service.dart';
 import '../core/video_player_shutdown.dart';
 import '../data/local/update_installer.dart';
@@ -28,6 +31,8 @@ class AppStartupEffects extends ConsumerStatefulWidget {
 class _AppStartupEffectsState extends ConsumerState<AppStartupEffects> {
   var _checkedForUpdate = false;
   var _appliedPrivacySettings = false;
+  var _checkingClipboard = false;
+  var _initialClipboardChecked = false;
   late final AppLifecycleListener _lifecycleListener;
 
   @override
@@ -35,6 +40,7 @@ class _AppStartupEffectsState extends ConsumerState<AppStartupEffects> {
     super.initState();
     _lifecycleListener = AppLifecycleListener(
       onExitRequested: _handleExitRequest,
+      onResume: () => unawaited(_checkClipboardLink()),
       onStateChange: (state) {
         if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
           unawaited(VideoPlayerShutdown.pauseAllExceptPip());
@@ -44,6 +50,10 @@ class _AppStartupEffectsState extends ConsumerState<AppStartupEffects> {
     ref.listenManual(settingsProvider, (previous, next) {
       final settings = next.valueOrNull;
       if (settings == null) return;
+      if (!_initialClipboardChecked) {
+        _initialClipboardChecked = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _checkClipboardLink());
+      }
       if (settings.autoUpdate && !_checkedForUpdate) {
         _checkedForUpdate = true;
         WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdate(settings.useUpdateMirror));
@@ -66,6 +76,37 @@ class _AppStartupEffectsState extends ConsumerState<AppStartupEffects> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+
+  Future<void> _checkClipboardLink() async {
+    if (_checkingClipboard || !mounted) return;
+    _checkingClipboard = true;
+    try {
+      final settings = ref.read(settingsProvider).valueOrNull;
+      if (settings == null) return;
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text?.trim() ?? '';
+      if (text.isEmpty || text == settings.lastHandledClipboard) return;
+      await ref.read(settingsProvider.notifier).saveChanges((current) => current.copyWith(lastHandledClipboard: text));
+      final videoCode = videoCodeFromClipboardText(text);
+      if (videoCode == null || !mounted) return;
+      final context = widget.navigatorKey.currentContext;
+      if (context == null) return;
+      final l10n = AppLocalizations.of(context);
+      if (l10n == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l10n.clipboardVideoLinkDetected),
+          action: SnackBarAction(
+            label: l10n.openVideo,
+            onPressed: () => context.push('/video/$videoCode'),
+          ),
+        ),
+      );
+    } catch (_) {
+    } finally {
+      _checkingClipboard = false;
+    }
+  }
 
   Future<AppExitResponse> _handleExitRequest() async {
     if (widget.exitCoordinator.consumeBranchBackHandled()) return AppExitResponse.cancel;

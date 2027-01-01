@@ -9,7 +9,7 @@ VideoDetail resolveVersionVideo(WidgetRef ref, VideoDetail video) {
   final versions = video.versions;
   if (versions.length < 2) return video;
   final key = ref.watch(videoVersionProvider(video.id));
-  final selected = versions.where((version) => version.key == key).firstOrNull ?? versions.first;
+  final selected = versions.where((version) => version.key == key).firstOrNull ?? versions.where((version) => version.key == video.activeVersionKey).firstOrNull ?? versions.first;
   return video.withSources(selected.sources);
 }
 
@@ -23,7 +23,7 @@ class VideoVersionToggle extends ConsumerWidget {
     final versions = video.versions;
     if (versions.length < 2) return const SizedBox.shrink();
     final key = ref.watch(videoVersionProvider(video.id));
-    final selected = versions.where((version) => version.key == key).firstOrNull ?? versions.first;
+    final selected = versions.where((version) => version.key == key).firstOrNull ?? versions.where((version) => version.key == video.activeVersionKey).firstOrNull ?? versions.first;
     final index = versions.indexOf(selected);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),

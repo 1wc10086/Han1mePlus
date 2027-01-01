@@ -14,8 +14,8 @@ if (localPropertiesFile.exists()) {
     }
 }
 
-val flutterVersionCode = localProperties.getProperty("flutter.versionCode") ?: "28"
-val flutterVersionName = localProperties.getProperty("flutter.versionName") ?: "1.2.7"
+val flutterVersionCode = localProperties.getProperty("flutter.versionCode") ?: "29"
+val flutterVersionName = localProperties.getProperty("flutter.versionName") ?: "1.2.8"
 
 android {
     namespace = "com.liar.han1meplus"

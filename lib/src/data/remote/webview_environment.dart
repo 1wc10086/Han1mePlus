@@ -14,22 +14,36 @@ final webViewEnvironmentProvider = FutureProvider<WebViewEnvironment?>((ref) asy
     await _detectUserAgent().timeout(const Duration(seconds: 2), onTimeout: () {});
     return null;
   }
-  final supportDirectory = await getApplicationSupportDirectory();
   final proxy = await WindowsHttpOverrides.systemProxy();
-  final environment = await WebViewEnvironment.create(
-    settings: WebViewEnvironmentSettings(
-      userDataFolder: path.join(supportDirectory.path, 'webview2'),
-      additionalBrowserArguments: _browserProxyArgument(proxy),
-    ),
-  );
+  WebViewEnvironment? environment;
+  try {
+    environment = await WebViewEnvironment.create(
+      settings: WebViewEnvironmentSettings(
+        userDataFolder: (await _windowsWebViewDataFolder()).path,
+        additionalBrowserArguments: _browserProxyArgument(proxy),
+      ),
+    );
+  } catch (_) {
+    environment = null;
+  }
   WebViewCookieBridge.environment = environment;
   await _detectUserAgent().timeout(const Duration(seconds: 2), onTimeout: () {});
-  ref.onDispose(() {
-    WebViewCookieBridge.environment = null;
-    environment.dispose();
-  });
+  final created = environment;
+  if (created != null) {
+    ref.onDispose(() {
+      WebViewCookieBridge.environment = null;
+      created.dispose();
+    });
+  }
   return environment;
 });
+
+Future<Directory> _windowsWebViewDataFolder() async {
+  final appData = Platform.environment['APPDATA']?.trim() ?? '';
+  final root = appData.isNotEmpty ? Directory(path.join(appData, 'han1me_plus', 'webview2')) : Directory(path.join((await getApplicationSupportDirectory()).path, 'webview2'));
+  await root.create(recursive: true);
+  return root;
+}
 
 String _browserProxyArgument(String rule) {
   final proxy = RegExp(r'^PROXY\s+([^;]+)', caseSensitive: false).firstMatch(rule)?.group(1);

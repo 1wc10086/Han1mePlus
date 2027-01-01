@@ -92,6 +92,7 @@ class _VideoPageState extends ConsumerState<VideoPage> {
         tags: online.tags,
         sources: local.sources,
         versions: const [],
+        activeVersionKey: online.activeVersionKey,
         playlist: online.playlist,
         related: online.related,
       );
@@ -328,6 +329,8 @@ class _VideoTabsViewState extends ConsumerState<_VideoTabsView> with TickerProvi
 
   bool get _commentsEnabled => ref.read(settingsProvider).valueOrNull?.commentsEnabled ?? false;
 
+  bool get _fixedPlayer => ref.read(settingsProvider).valueOrNull?.fixedVideoPlayer ?? false;
+
   int _clampIndex(int value, int count) => value < 0 ? 0 : (value >= count ? count - 1 : value);
 
   @override
@@ -369,11 +372,12 @@ class _VideoTabsViewState extends ConsumerState<_VideoTabsView> with TickerProvi
   }
 
   void _setCollapsed(bool collapsed) {
+    if (_fixedPlayer) return;
     _collapse.animateTo(collapsed ? 1 : 0, duration: _settleDuration, curve: Curves.easeOut);
   }
 
   bool _handleScroll(ScrollNotification notification) {
-    if (!widget.showPlayer) return false;
+    if (!widget.showPlayer || _fixedPlayer) return false;
     if (notification is ScrollEndNotification) _settleCollapse();
     if (notification is OverscrollNotification && notification.overscroll < 0) {
       if (_collapse.value > 0) _collapseBy(-notification.overscroll);
@@ -388,7 +392,7 @@ class _VideoTabsViewState extends ConsumerState<_VideoTabsView> with TickerProvi
   }
 
   double _collapseBy(double delta) {
-    if (delta == 0 || !widget.showPlayer) return 0;
+    if (delta == 0 || !widget.showPlayer || _fixedPlayer) return 0;
     _measureExpandedExtent();
     if (delta > 0) {
       if (_collapse.value >= 1) return 0;
@@ -424,6 +428,12 @@ class _VideoTabsViewState extends ConsumerState<_VideoTabsView> with TickerProvi
   @override
   Widget build(BuildContext context) {
     ref.watch(settingsProvider.select((value) => value.valueOrNull?.commentsEnabled ?? false));
+    final fixedPlayer = ref.watch(settingsProvider.select((value) => value.valueOrNull?.fixedVideoPlayer ?? false));
+    if (fixedPlayer && _collapse.value != 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _collapse.value != 0) _collapse.value = 0;
+      });
+    }
     _ensureController();
     final controller = _controller!;
     final selected = ref.watch(videoTabProvider(widget.video.id));
@@ -458,7 +468,7 @@ class _VideoTabsViewState extends ConsumerState<_VideoTabsView> with TickerProvi
                   ),
                 ),
                 builder: (context, player) {
-                  final progress = _collapse.value;
+                  final progress = _fixedPlayer ? 0.0 : _collapse.value;
                   final playerFactor = progress >= .99 ? 0.0 : 1 - progress;
                   final barFactor = progress <= _barRevealStart ? 0.0 : ((progress - _barRevealStart) / (1 - _barRevealStart)).clamp(0.0, 1.0).toDouble();
                   return Column(
@@ -524,7 +534,7 @@ class _VideoTabsViewState extends ConsumerState<_VideoTabsView> with TickerProvi
                 ),
               ),
               builder: (context, child) {
-                if (!widget.showPlayer || _collapse.value >= 1) return child!;
+                if (!widget.showPlayer || _fixedPlayer || _collapse.value >= 1) return child!;
                 return Stack(
                   children: [
                     Positioned.fill(

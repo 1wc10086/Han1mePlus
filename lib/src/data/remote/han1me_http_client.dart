@@ -34,6 +34,14 @@ class Han1meHttpClient {
 
   static String get userAgent => siteUserAgent;
 
+  static String userAgentFor(String host) =>
+      _isDesktop && isHanimeSiteHost(host) ? selfIdentifiedUserAgent : siteUserAgent;
+
+  static bool isHanimeSiteHost(String host) {
+    final value = host.toLowerCase();
+    return hanimeSiteHosts.contains(value) || hanimeSiteHosts.any((domain) => value.endsWith('.$domain'));
+  }
+
   static String? _videoLanguageValue;
   static String? _videoLanguageHost;
 
@@ -168,7 +176,7 @@ class Han1meHttpClient {
     final client = _desktopClient();
     try {
       final request = await client.getUrl(Uri.parse(url));
-      request.headers.set(HttpHeaders.userAgentHeader, userAgent);
+      request.headers.set(HttpHeaders.userAgentHeader, userAgentFor(request.uri.host));
       final cookie = _cookiesFor(request.uri);
       if (cookie.isNotEmpty) request.headers.set(HttpHeaders.cookieHeader, cookie);
       final response = await request.close();
@@ -337,7 +345,7 @@ class Han1meHttpClient {
     final client = _desktopClient();
     try {
       final request = await client.openUrl(method, Uri.parse(url));
-      request.headers.set(HttpHeaders.userAgentHeader, userAgent);
+      request.headers.set(HttpHeaders.userAgentHeader, userAgentFor(request.uri.host));
       final cookie = _cookiesFor(request.uri);
       if (cookie.isNotEmpty) request.headers.set(HttpHeaders.cookieHeader, cookie);
       headers?.forEach(request.headers.set);

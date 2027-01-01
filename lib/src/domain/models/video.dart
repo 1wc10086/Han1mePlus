@@ -150,6 +150,7 @@ class VideoDetail {
     this.subscriptionUserId,
     this.commentCount,
     this.versions = const [],
+    this.activeVersionKey,
   });
 
   final String id;
@@ -175,6 +176,7 @@ class VideoDetail {
   final List<VideoTag> tags;
   final List<VideoSource> sources;
   final List<VideoVersion> versions;
+  final String? activeVersionKey;
   final List<VideoCard> playlist;
   final List<VideoCard> related;
 
@@ -204,6 +206,7 @@ class VideoDetail {
         subscriptionUserId: subscriptionUserId,
         commentCount: commentCount,
         versions: versions,
+        activeVersionKey: activeVersionKey,
       );
 }
 

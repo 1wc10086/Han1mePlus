@@ -205,8 +205,10 @@ class Han1meApi {
     final document = fetched.document;
     final body = fetched.body;
     final player = document.querySelector('video#player');
-    final versions = _extractVersions(baseUrl, body);
-    final sources = versions.isNotEmpty ? versions.first.sources : _extractSources(document, baseUrl, body);
+    final extractedVersions = _extractVersions(document, baseUrl, body);
+    final versions = extractedVersions.versions.length > 1 ? extractedVersions.versions : const <VideoVersion>[];
+    final activeVersion = extractedVersions.versions.where((version) => version.key == extractedVersions.activeKey).firstOrNull ?? extractedVersions.versions.firstOrNull;
+    final sources = activeVersion != null ? activeVersion.sources : _extractSources(document, baseUrl, body);
     final title = (document.querySelector('meta[property="og:title"]')?.attributes['content'] ?? document.querySelector('title')?.text ?? '').trim();
     final finalTitle = title.contains('- Hanime1.me') || title.contains('- H\u52d5\u6f2b/\u88cf\u756a') || title.contains('- Javchu.com') ? title.split(' - ').first.trim() : title;
     final cover = _absolute(baseUrl, player?.attributes['poster'] ?? document.querySelector('meta[property="og:image"]')?.attributes['content']);
@@ -286,6 +288,7 @@ class Han1meApi {
       tags: tags,
       sources: sources,
       versions: versions,
+      activeVersionKey: extractedVersions.activeKey,
         playlist: playlist,
         related: document
             .querySelectorAll('#related-tabcontent .horizontal-card, #related-tabcontent .related-video-margin-bottom')
@@ -548,13 +551,19 @@ class Han1meApi {
   List<VideoSource> _extractSources(dom.Document document, String baseUrl, String body) {
     final player = document.querySelector('video#player');
     final fromElements = (player == null ? const <dom.Element>[] : player.querySelectorAll('source'))
-        .map((source) => VideoSource(
-               quality: source.attributes['size'] ?? 'Default',
-              url: _absolute(baseUrl, source.attributes['src']),
-              type: source.attributes['type'],
-            ))
+        .map((source) {
+          final size = (source.attributes['size'] ?? '').trim();
+          final label = (source.attributes['label'] ?? '').trim();
+          final dataSrc = (source.attributes['data-src'] ?? '').trim();
+          final src = (source.attributes['src'] ?? '').trim();
+          return VideoSource(
+            quality: size.isNotEmpty ? size : (label.isNotEmpty ? label : 'Default'),
+            url: _absolute(baseUrl, dataSrc.isNotEmpty ? dataSrc : src),
+            type: source.attributes['type'],
+          );
+        })
         .where((source) => source.url.isNotEmpty)
-        .toList();
+        .fold<List<VideoSource>>([], (list, source) => list.any((item) => item.url == source.url && item.quality == source.quality) ? list : [...list, source]);
     if (fromElements.isNotEmpty) return fromElements;
     final preloadHref = document.querySelector('link[rel="preload"][as="video"]')?.attributes['href'];
     final preloadUrl = preloadHref == null ? '' : _absolute(baseUrl, preloadHref);
@@ -562,24 +571,33 @@ class Han1meApi {
     return _scanBodyForSources(baseUrl, body);
   }
 
-  List<VideoVersion> _extractVersions(String baseUrl, String body) {
-    final payload = RegExp(r'var\s+playbackVersions\s*=\s*(\[.*?\])\s*;', dotAll: true).firstMatch(body)?.group(1);
-    if (payload == null) return const [];
-    final decoded = _decodeVersions(payload);
-    if (decoded.length < 2) return const [];
-    final versions = <VideoVersion>[];
-    for (final item in decoded) {
-      final key = item['key'] as String? ?? '';
+  ({List<VideoVersion> versions, String? activeKey}) _extractVersions(dom.Document document, String baseUrl, String body) {
+    const empty = (versions: <VideoVersion>[], activeKey: null);
+    final payload = RegExp(r'\bvar\s+playbackVersions\s*=\s*(\[.*?\])\s*;', dotAll: true).firstMatch(body)?.group(1);
+    if (payload == null) return empty;
+    final byKey = <String, VideoVersion>{};
+    for (final item in _decodeVersions(payload)) {
+      final key = (item['key']?.toString() ?? '').trim();
+      if (key.isEmpty) continue;
       final sources = _versionSources(item, baseUrl);
-      if (key.isEmpty || sources.isEmpty) continue;
-      versions.add(VideoVersion(
+      if (sources.isEmpty) continue;
+      final title = (item['title']?.toString() ?? '').trim();
+      byKey[key] = VideoVersion(
         key: key,
-        title: (item['title'] as String? ?? key).trim(),
-        durationText: item['duration_text'] as String?,
+        title: title.isEmpty ? key : title,
+        durationText: item['duration_text']?.toString(),
         sources: sources,
-      ));
+      );
     }
-    return versions.length > 1 ? versions : const [];
+    if (byKey.isEmpty) return empty;
+    final barButtons = document.querySelector('#variation-switcher-bar')?.querySelectorAll('button[data-var-key]') ?? const <dom.Element>[];
+    final barKeys = barButtons.map((button) => (button.attributes['data-var-key'] ?? '').trim()).where((key) => byKey.containsKey(key)).toList();
+    final orderedKeys = barKeys.isNotEmpty ? barKeys : byKey.keys.toList();
+    final versions = orderedKeys.map((key) => byKey[key]!).toList(growable: false);
+    final scriptActiveKey = RegExp(r'\bvar\s+activeKey\s*=\s*"([^"]*)"').firstMatch(body)?.group(1)?.trim();
+    final barActiveKey = barButtons.where((button) => button.classes.contains('active')).firstOrNull?.attributes['data-var-key']?.trim();
+    final candidate = scriptActiveKey != null && scriptActiveKey.isNotEmpty ? scriptActiveKey : barActiveKey;
+    return (versions: versions, activeKey: versions.any((version) => version.key == candidate) ? candidate : null);
   }
 
   List<Map<String, dynamic>> _decodeVersions(String payload) {
@@ -605,8 +623,12 @@ class Han1meApi {
       }
     }
     if (ordered.isEmpty) {
-      final url = _absolute(baseUrl, item['sd'] as String?);
-      if (url.isNotEmpty) ordered.add(VideoSource(quality: '720', url: url, type: 'video/mp4'));
+      final sd = (item['sd']?.toString() ?? '').trim();
+      final url = _absolute(baseUrl, sd);
+      if (url.isNotEmpty) {
+        final height = RegExp(r'-(\d+)p\.', caseSensitive: false).firstMatch(sd)?.group(1) ?? '720';
+        ordered.add(VideoSource(quality: height, url: url, type: 'video/mp4'));
+      }
     }
     return ordered;
   }
@@ -616,13 +638,14 @@ class Han1meApi {
       RegExp(r'''const\s+source\s*=\s*['"]([^'"]+)['"]'''),
       RegExp(r'''["']?(?:file|src)["']?\s*:\s*['"]([^'"]+)['"]'''),
       RegExp(r'''sources\s*:\s*\[\s*['"]([^'"]+)['"]'''),
+      RegExp(r'''data-src\s*=\s*['"]([^'"]+)['"]'''),
       RegExp(r'''https?://[^"'<>\s\\]*?\.(?:m3u8|mp4)(?:\?[^"'<>\s\\]*?)?(?=["'<>\s\\]|$)'''),
     ];
     final byUrl = <String>[];
     final seen = <String>{};
     for (final pattern in patterns) {
       for (final match in pattern.allMatches(body)) {
-        final raw = match.group(1) ?? match.group(0);
+        final raw = match.groupCount >= 1 ? match.group(1) ?? match.group(0) : match.group(0);
         if (raw == null) continue;
         final url = _absolute(baseUrl, raw);
         if (url.isEmpty) continue;

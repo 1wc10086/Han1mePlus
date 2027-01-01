@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../../../core/desktop_platform.dart';
 import '../../../core/network/network_policy.dart';
 import '../../../core/network/user_agent.dart';
 import '../../../core/site_hosts.dart';
@@ -36,7 +37,11 @@ class EchStaticResponse {
 class EchStaticClient {
   EchStaticClient._(this._client);
 
-  static String get _userAgent => siteUserAgent;
+  static String _userAgentFor(String host) {
+    if (!isDesktopHttpPlatform) return siteUserAgent;
+    final value = host.toLowerCase();
+    return hanimeSiteHosts.contains(value) || hanimeSiteHosts.any((domain) => value.endsWith('.$domain')) ? selfIdentifiedUserAgent : siteUserAgent;
+  }
 
   final EchFfiClient _client;
   final List<String> _logs = <String>[];
@@ -112,7 +117,7 @@ class EchStaticClient {
 
     for (var redirects = 0; redirects < 6; redirects++) {
       final requestHeaders = <String, String>{
-        'User-Agent': _userAgent,
+        'User-Agent': _userAgentFor(uri.host),
         ...?headers,
       };
       final cookie = cookiesFor(uri);

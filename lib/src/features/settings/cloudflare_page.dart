@@ -7,6 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/app_localizations.dart';
 
 import '../../core/network/cloudflare_verification.dart';
+import '../../core/network/user_agent.dart';
+import '../../data/remote/han1me_api.dart';
+import '../../data/remote/han1me_http_client.dart';
 import '../../data/remote/webview_cookie_bridge.dart';
 import '../../data/remote/webview_environment.dart';
 import '../account/account_controller.dart';
@@ -29,7 +32,7 @@ class _CloudflarePageState extends ConsumerState<CloudflarePage> {
     var title = (document.title || '').toLowerCase();
     var body = document.body;
     var text = (body && body.innerText ? body.innerText : '').toLowerCase();
-    var marker = document.querySelector('#challenge-form, #challenge-running, #cf-challenge-running, .cf-browser-verification, [id*="cf-chl"], [class*="cf-chl"], script[src*="challenges.cloudflare.com"]');
+    var marker = document.querySelector('#challenge-form, #challenge-running, #cf-challenge-running, .cf-browser-verification, [id*="cf-chl"], [class*="cf-chl"]');
     return marker !== null ||
       title.indexOf('just a moment') !== -1 ||
       title.indexOf('attention required') !== -1 ||
@@ -52,9 +55,43 @@ class _CloudflarePageState extends ConsumerState<CloudflarePage> {
   String get _fallbackUrl => widget.initialUrl ?? ref.read(settingsProvider).valueOrNull?.resolvedBaseUrl ?? 'https://hanime1.me';
 
   Future<String> _readCookies(String url) async {
+    final origins = <String>[];
+    void addOrigin(String value) {
+      final origin = CloudflareVerification.origin(value);
+      if (origin.isNotEmpty && !origins.contains(origin)) origins.add(origin);
+    }
+
+    addOrigin(url);
+    addOrigin(ref.read(settingsProvider).valueOrNull?.resolvedBaseUrl ?? '');
+    addOrigin(widget.initialUrl ?? '');
+    addOrigin(_fallbackUrl);
+    for (final target in WebViewCookieBridge.urls) {
+      addOrigin(target);
+    }
+    String fallback = '';
+    for (final origin in origins) {
+      final cookies = await WebViewCookieBridge.read([origin]);
+      if (cookies.isEmpty) continue;
+      if (CloudflareVerification.clearance(cookies) != null) return cookies;
+      if (fallback.isEmpty) fallback = cookies;
+    }
+    return fallback;
+  }
+
+  void _showIncomplete() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context)!.cloudflareVerificationIncomplete)));
+  }
+
+  Future<bool> _clearanceWorks(String url) async {
     final origin = CloudflareVerification.origin(url);
-    if (origin.isEmpty) return '';
-    return WebViewCookieBridge.read([origin]);
+    if (origin.isEmpty) return true;
+    try {
+      final response = await Han1meHttpClient().get(origin);
+      return !Han1meApi.isCloudflareResponse(response.statusCode, response.headers, response.body);
+    } catch (_) {
+      return true;
+    }
   }
 
   Future<String> _currentUrl() async => (await _controller?.getUrl())?.toString() ?? '';
@@ -90,15 +127,27 @@ class _CloudflarePageState extends ConsumerState<CloudflarePage> {
 
   Future<void> _complete(String cookies, String url) async {
     if (!mounted || cookies.isEmpty || _saving || _completed) return;
+    final clearance = CloudflareVerification.clearance(cookies);
+    if (clearance == null) {
+      _showIncomplete();
+      return;
+    }
     _saving = true;
     try {
-      await ref.read(accountProvider.notifier).saveCloudflareCookie(cookies, url: url);
-      await WebViewCookieBridge.syncToWebView(cookies, url);
+      await ref.read(accountProvider.notifier).saveCloudflareCookie(clearance, url: url);
+      await WebViewCookieBridge.syncToWebView(clearance, url);
+      if (!mounted) return;
+      if (!await _clearanceWorks(url)) {
+        _earliestCompletion = DateTime.now().add(const Duration(seconds: 10));
+        _showIncomplete();
+        return;
+      }
       if (!mounted) return;
       _completed = true;
       _timer?.cancel();
       Navigator.pop(context, true);
     } catch (_) {
+      _showIncomplete();
     } finally {
       _saving = false;
     }
@@ -109,9 +158,8 @@ class _CloudflarePageState extends ConsumerState<CloudflarePage> {
     final current = await _currentUrl();
     final url = CloudflareVerification.isSiteHost(CloudflareVerification.host(current)) ? current : _fallbackUrl;
     final cookies = await _readCookies(url);
-    if (cookies.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context)!.cloudflareVerificationIncomplete)));
+    if (cookies.isEmpty || CloudflareVerification.clearance(cookies) == null) {
+      _showIncomplete();
       return;
     }
     await _complete(cookies, url);
@@ -171,6 +219,7 @@ class _CloudflarePageState extends ConsumerState<CloudflarePage> {
             domStorageEnabled: true,
             thirdPartyCookiesEnabled: true,
             cacheEnabled: true,
+            userAgent: siteUserAgent,
           ),
           onWebViewCreated: (controller) async {
             _controller = controller;
